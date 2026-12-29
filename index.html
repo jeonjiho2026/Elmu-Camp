@@ -1,0 +1,108 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>엘뮤 작곡캠프 관리</title>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:light;--bg:#f6f5fb;--card:#fff;--fg:#211d35;--sub:#6d6885;--line:#e3e0ef;--ac:#5b47c9;--on:#fff;box-sizing:border-box;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#15131f;--card:#1f1c2d;--fg:#eeecf8;--sub:#a5a0bd;--line:#35314a;--ac:#a594ff;--on:#15131f}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#15131f;--card:#1f1c2d;--fg:#eeecf8;--sub:#a5a0bd;--line:#35314a;--ac:#a594ff;--on:#15131f}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}main{max-width:900px;margin:auto;padding:16px}
+button,input,select,textarea{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px;max-width:100%}
+button{cursor:pointer}button.on{background:var(--ac);color:var(--on);border-color:var(--ac)}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+h1{font-size:20px}h3{margin:0 0 6px;font-size:15px}small{color:var(--sub)}.it{border-top:1px solid var(--line);padding:6px 0}
+label{display:block;margin:8px 0;color:var(--sub)}label>input,label>textarea,label>select{display:block;width:100%;box-sizing:border-box}
+.chk label{display:inline-block;margin:2px 10px 2px 0;color:var(--fg)}
+</style></head><body><main id="app"></main><script src="config.js"></script>
+<script>
+let data={},rev=null,code='',me=null,tab='week',wk=0,pick='',edit=null,msg='';
+const $=document.getElementById('app'),WD='일월화수목금토';
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a)k.startsWith('on')?e[k]=a[k]:k in e?e[k]=a[k]:e.setAttribute(k,a[k]);e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
+const all=p=>Object.values(data).filter(x=>x.t===p);
+const cfg=()=>data.cfg||{};
+const by=k=>(a,b)=>String(a[k]).localeCompare(String(b[k]),'ko');
+const GR=['고3','고2','고1','중3','중2','중1','초6'];
+const studs=()=>all('s').sort((a,b)=>GR.indexOf(a.grade)-GR.indexOf(b.grade)||by('name')(a,b));
+const names=ids=>studs().filter(s=>ids.includes(s.id)).map(s=>s.name).join(', ');
+const WEEKS=['2027-01-04','2027-01-11','2027-01-18','2027-01-25','2027-02-15','2027-02-22'];
+const add=(d,n)=>{const x=new Date(d+'T00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)};
+const md=d=>+d.slice(5,7)+'/'+ +d.slice(8)+' ('+WD[new Date(d+'T00:00Z').getUTCDay()]+')';
+const on=(g,d)=>g.dates?g.dates.split(/[ ,]+/).includes(d):g.days.includes(WD[new Date(d+'T00:00Z').getUTCDay()])&&g.months.includes(String(+d.slice(5,7)));
+const tm=g=>g.time||'시간 미정';
+async function rpc(fn,body){const k=CONFIG.KEY,H={apikey:k,'Content-Type':'application/json'};if(k.startsWith('eyJ'))H.Authorization='Bearer '+k;
+ const r=await fetch(CONFIG.URL+'/rest/v1/rpc/'+fn,{method:'POST',headers:H,body:JSON.stringify(body),cache:'no-store'});const j=await r.json().catch(()=>null);
+ if(!r.ok)throw new Error(j?.message||'서버 오류 '+r.status);return j}
+const keep=v=>{try{v?localStorage.setItem('camp',v):localStorage.removeItem('camp')}catch(e){}};
+let synced='';
+const logout=m=>{code='';me=null;data={};rev=null;edit=null;msg=m||'';keep('');render()};
+async function load(force){const c=code;if(!c)return;
+ try{const j=await rpc('app_get',{p_code:c,p_rev:rev});if(c!==code)return;
+  if(!j)return logout('암호가 맞지 않거나 변경되었습니다.');
+  synced=new Date().toLocaleTimeString('ko-KR');
+  if(!j.same){data=j.data;rev=j.rev;me={role:j.role,id:j.id};keep(c);if(!edit&&!(me.role==='admin'&&tab==='set'&&!force))render()}
+  else if(force){msg='';render()}
+ }catch(e){msg='연결하지 못했습니다: '+e.message;if(!edit&&tab!=='set')render()}}
+async function save(o){const {del,...doc}=o;
+ try{await rpc('app_save',{p_code:code,p_doc:doc,p_delete:!!del})}catch(e){alert('저장 실패: '+e.message);return}
+ if(doc.t==='c'){code=doc.admin;keep(code)}edit=null;rev=null;msg='저장했습니다.';await load(true)}
+const btn=(t,f,sel)=>h('button',{onclick:f,className:sel?'on':''},t);
+
+function week(sid,teacher){
+ const st=sid&&studs().find(s=>s.id===sid);
+ const days=[0,1,2,3,4,5].map(n=>add(WEEKS[wk],n));
+ return [h('div',{className:'row'},WEEKS.map((w,i)=>btn(md(w).split(' ')[0]+' 주',()=>{wk=i;render()},i===wk))),
+ days.map(d=>{
+  const gs=all('g').filter(g=>on(g,d)&&(!sid||g.students.includes(sid)||g.everyone)&&(!teacher||g.teacher.includes(teacher))).sort((a,b)=>tm(a).padStart(11,'0').localeCompare(tm(b).padStart(11,'0')));
+  const ev=all('e').filter(e=>e.date===d);
+  if(!gs.length&&!ev.length)return null;
+  return h('div',{className:'card'},h('h3',{},md(d)),
+   st&&st.absent.includes(d)?h('b',{},'불참 표시된 날입니다'):null,
+   ev.map(e=>h('div',{},e.text,!sid&&e.duty?h('small',{},' · 당일 담당: '+e.duty):null)),
+   gs.map(g=>h('div',{className:'it'},h('b',{},tm(g)+'  '+g.name),h('br'),h('small',{},[g.teacher&&g.teacher+' 선생님',g.room].filter(Boolean).join(' · ')),
+    sid?null:h('details',{},h('summary',{},g.everyone?'전체 학생':g.students.length+'명'),g.everyone?'':names(g.students)))))})]
+}
+function groups(){return all('g').sort(by('name')).map(g=>h('div',{className:'card'},h('h3',{},g.name),h('small',{},[g.months.join('·')+'월',g.dates?g.dates:g.days,tm(g),g.teacher,g.room].filter(Boolean).join(' · ')),h('div',{},g.everyone?'전체 학생':names(g.students)),me.role==='admin'?btn('수정',()=>{edit=g;render()}):null))}
+const F={s:[['name','이름'],['grade','학년'],['level','청음 레벨'],['piano','피아노 연습시간'],['note','참고사항'],['code','학생 암호'],['absent','불참일 (예: 2027-01-04, 2027-01-05)','list']],
+g:[['name','수업명'],['teacher','선생님'],['time','시간 (예: 09:30-10:30)'],['room','장소'],['days','요일 (예: 월수금)'],['dates','특정 날짜만 (예: 2027-01-07, 2027-02-18)'],['months','해당 월 (예: 1, 2)','list'],['everyone','전체 학생 대상','bool'],['students','수강 학생','pick']],
+e:[['date','날짜','date'],['text','일정 내용','area'],['duty','당일 담당 선생님']]};
+function editor(){
+ const o=edit,inp={};
+ const fields=F[o.t].map(([k,l,ty])=>{let el;
+  if(ty==='pick'){el=h('div',{className:'chk'},studs().map(s=>h('label',{},h('input',{type:'checkbox',value:s.id,checked:o[k].includes(s.id)}),s.grade+' '+s.name)));inp[k]=()=>[...el.querySelectorAll(':checked')].map(x=>x.value);return h('div',{},h('small',{},l),el)}
+  if(ty==='bool'){el=h('input',{type:'checkbox',checked:o[k]});inp[k]=()=>el.checked;return h('div',{className:'chk'},h('label',{},el,l))}
+  el=h(ty==='area'?'textarea':'input',{value:ty==='list'?o[k].join(', '):o[k]??''});if(ty==='date')el.type='date';
+  inp[k]=()=>ty==='list'?el.value.split(/[ ,]+/).filter(Boolean):el.value.trim();return h('label',{},l,el)});
+ const val=()=>{const n={...o};for(const k in inp)n[k]=inp[k]();return n};
+ let sure=false;
+ return h('div',{className:'card'},fields,h('div',{className:'row'},btn('저장',()=>{const n=val();
+   if(n.t==='s'&&(!n.code||n.code.length<8||n.code===cfg().admin||n.code===cfg().teacher||studs().some(s=>s.id!==n.id&&s.code===n.code))){alertBox.textContent='학생 암호는 8자 이상이며 중복되면 안 됩니다.';return}save(n)},true),
+  btn('취소',()=>{edit=null;render()}),h('button',{onclick:ev=>{if(!sure){sure=true;ev.target.textContent='한 번 더 누르면 삭제';return}save({...o,del:true})}},'삭제')),alertBox=h('b',{}))}
+let alertBox;
+const blank={s:{name:'',grade:'고1',level:'',piano:'',note:'',code:'',absent:[]},g:{name:'',teacher:'',time:'',room:'',days:'월화수목금',dates:'',months:['1','2'],everyone:false,students:[]},e:{date:'',text:'',duty:''}};
+const newBtn=t=>btn('+ 새로 추가',()=>{edit={...blank[t],t,id:t+Date.now()};render()});
+function list(t,arr,label){return [newBtn(t),h('div',{className:'card'},arr.map(x=>h('div',{className:'it row'},btn('수정',()=>{edit=x;render()}),label(x))))]}
+function settings(){const a=h('input',{value:cfg().admin}),t=h('input',{value:cfg().teacher}),n=h('textarea',{value:cfg().notice,rows:8}),err=h('b',{});
+ return h('div',{className:'card'},h('label',{},'관리자 암호',a),h('label',{},'선생님 암호',t),h('label',{},'선생님 전달사항',n),btn('저장',()=>{const A=a.value.trim(),T=t.value.trim();if(A.length<8||T.length<8||A===T||studs().some(s=>s.code===A||s.code===T)){err.textContent='암호는 8자 이상이며 중복되면 안 됩니다.';return}save({id:'cfg',t:'c',admin:A,teacher:T,notice:n.value})},true),err)}
+function login(){const i=h('input',{type:'password',placeholder:'전용 암호',autocomplete:'off'});
+ const go=()=>{code=i.value.trim();rev=null;msg='';tab='week';pick='';load(true)};
+ i.onkeydown=e=>{if(e.key==='Enter')go()};return [h('h1',{},'엘뮤 작곡캠프'),h('div',{className:'card'},h('div',{className:'row'},i,btn('로그인',go,true)),h('b',{},msg))]}
+function render(){
+ if(!me){$.replaceChildren(...login());return}
+ const r=me.role,st=studs().find(s=>s.id===me.id);
+ if(r==='student'&&!st)return logout();
+ const tabs=r==='student'?[]:r==='teacher'?[['week','진행 일정'],['groups','수업별 시간표'],['person','학생별 시간표'],['notice','전달사항']]:[['week','주간 보기'],['groups','수업'],['students','학생·암호'],['events','일정·담당'],['set','설정']];
+ let body;
+ if(r==='student')body=week(me.id);
+ else if(tab==='week'){const ts=[...new Set(all('g').flatMap(g=>g.teacher.split(/[\/,]/).map(x=>x.trim())).filter(Boolean))].sort();
+  const sel=h('select',{onchange:e=>{pick=e.target.value;render()}},h('option',{value:''},'전체 선생님'),ts.map(t=>h('option',{value:t,selected:t===pick},t)));body=[sel,week(null,pick)]}
+ else if(tab==='person'){const sel=h('select',{onchange:e=>{pick=e.target.value;render()}},h('option',{value:''},'학생 선택'),studs().map(s=>h('option',{value:s.id,selected:s.id===pick},s.grade+' '+s.name)));body=[sel,studs().some(s=>s.id===pick)?week(pick):null]}
+ else if(tab==='groups')body=[r==='admin'?newBtn('g'):null,groups()];
+ else if(tab==='students')body=list('s',studs(),s=>`${s.grade} ${s.name} · ${s.level} · 암호 ${s.code}`);
+ else if(tab==='events')body=list('e',all('e').sort(by('date')),e=>`${e.date?md(e.date):'날짜 미정'} · ${e.text}`);
+ else if(tab==='set')body=settings();
+ else body=h('div',{className:'card',style:'white-space:pre-wrap'},cfg().notice);
+ $.replaceChildren(...[h('h1',{},r==='student'?st.name+' 학생 시간표':r==='admin'?'관리자':'선생님'),h('div',{className:'row'},tabs.map(([k,l])=>btn(l,()=>{tab=k;edit=null;pick='';msg='';render()},tab===k)),btn('↻ 새로고침',()=>{rev=null;load(true)}),btn('로그아웃',()=>logout()),h('small',{},'최근 확인 '+synced)),msg&&h('p',{},msg),edit?editor():body].flat(3).filter(Boolean))}
+try{code=localStorage.getItem('camp')||''}catch(e){}
+render();load(true);
+setInterval(()=>{if(!document.hidden)load()},10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+</script></body></html>
