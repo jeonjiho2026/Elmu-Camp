@@ -33,8 +33,9 @@ html{-webkit-text-size-adjust:100%}html,body{overflow-x:clip}input,select,textar
 .chip.l{background:#7447c8;color:#fff;font-weight:700}.chip.e{background:#d93a28}.chip.d{background:#ffedb8;color:#513700;font-weight:500}.chip.a{background:#f0f2f8;color:#66708c}
 .names{display:flex;flex-wrap:wrap;gap:2px}.tip{display:flex;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}.tip>span{font-size:24px}
 @media(max-width:700px){main{padding:12px 8px 90px}.cal>button{padding:2px;min-height:80px}.chip{font-size:10px;padding:2px}}
+.login .chk input{width:auto}.att{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.att>div{flex:1;min-width:120px}.att button{padding:8px 14px}.att .지.on{background:#d98a00;border-color:#d98a00}.att .결.on{background:#d93a28;border-color:#d93a28}.plan{border:2px dashed #d93a28}td,th{padding:6px}
 </style></head><body><div id="app"></div><script src="config.js"></script><script>
-let data={},rev=null,code='',me=null,tab='home',date='',month=1,who='',tea='',edit=null,msg='',tried=false,help=false;
+let data={},rev=null,code='',me=null,tab='home',date='',month=1,who='',tea='',edit=null,msg='',tried=false,help=false,pick='',remember=false,monthly=false,onlyDay=true,mine='';
 const $=document.getElementById('app'),WD='일월화수목금토',ROOMS='502 503 504 505 506 507 514 515 516 517 518'.split(' '),GR=['고3','고2','고1','중3','중2','중1','초6'];
 const CAMP=[['2027-01-04','2027-01-30'],['2027-02-15','2027-02-27']];
 const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a)k.startsWith('on')||k in e?e[k]=a[k]:e.setAttribute(k,a[k]);e.append(...c.flat(3).filter(x=>x!=null&&x!==false&&x!==''));return e};
@@ -59,10 +60,10 @@ const keep=v=>{try{v?localStorage.setItem('camp',v):localStorage.removeItem('cam
 const logout=m=>{code='';me=null;data={};rev=null;edit=null;who=tea='';help=false;msg=m||'';tab='home';keep('');render()};
 async function load(force){const c=code;if(!c)return;
  try{const j=await rpc('app_get',{p_code:c,p_rev:rev});if(c!==code)return;if(!j)return logout('암호가 맞지 않거나 변경되었습니다.');
-  if(!j.same){data=j.data;rev=j.rev;me={role:j.role,id:j.id};keep(c);if(!edit&&(tab!=='set'||force))render();
+  if(!j.same){data=j.data;rev=j.rev;me={role:j.role,id:j.id};remember&&keep(c);if(!edit&&(force||(tab!=='set'&&!document.activeElement?.matches('input,textarea,select'))))render();
    const ps=pianos();if(j.role==='admin'&&!tried&&ps.length&&ps.every(g=>!g.rooms)){tried=true;autoRooms()}}
  }catch(e){msg='연결하지 못했습니다: '+e.message;if(!edit&&tab!=='set')render()}}
-async function send(o){const {del,...doc}=o;await rpc('app_save',{p_code:code,p_doc:doc,p_delete:!!del});if(doc.t==='c'){code=doc.admin;keep(code)}}
+async function send(o){const {del,...doc}=o;await (doc.t==='k'||doc.t==='r'?rpc('app_put',{p_code:code,p_doc:doc}):rpc('app_save',{p_code:code,p_doc:doc,p_delete:!!del}));if(doc.t==='c'){code=doc.admin;remember&&keep(code)}}
 async function save(...list){try{for(const o of list)await send(o);msg='저장했습니다.';edit=null}catch(e){alert('저장 실패: '+e.message)}rev=null;await load(true)}
 const autoRooms=()=>{let prev={};save(...pianos().map(g=>{const rooms=fill({...g,rooms:{}},prev);prev=rooms;return{...g,rooms}}))};
 
@@ -72,60 +73,75 @@ function merged(d){const out=[];let last;
   if(last&&a&&last.b>=a){if(b>last.b)last.b=b;last.parts.push(g)}else{last={name:'피아노 연습',a,b,parts:[g],teacher:g.teacher};out.push(last)}
   last.time=last.b?last.a+'-'+last.b:g.time}
  return out.sort((x,y)=>tm(x).localeCompare(tm(y)))}
-const roomOf=(g,id)=>[...new Set(g.parts.map(p=>p.rooms?.[id]).filter(Boolean))].map(r=>r+'호').join(', ');
-const events_=d=>all('e').filter(e=>e.date===d&&e.text);
-function kakao(d){const id=sid(),who_=id?nm(id):tea?tea+' 선생님':'',duty=me.role!=='student'&&!id&&dutyOn(d);
- return [[`${+d.slice(5,7)}/${+d.slice(8)}(${day(d)})`,who_,'캠프 시간표'].filter(Boolean).join(' '),...events_(d).map(e=>'★ '+e.text),...(duty?['당일 담당: '+duty]:[]),
- ...merged(d).map(g=>[(g.time||'시간 미정')+' '+g.name,isP(g)?(id?roomOf(g,id):''):g.room].filter(Boolean).join(' · '))].join('\n')}
-function timeline(d){const st=me.role==='student',id=sid(),ev=events_(d),duty=!st&&dutyOn(d),gs=merged(d);
- const copy=btn('📋 카톡용 복사',async e=>{const b=e.target,t=kakao(d);try{await navigator.clipboard.writeText(t);b.textContent='복사됐어요 ✓'}catch(_){prompt('복사해서 사용하세요',t)}},'pri');
- const detail=g=>{const list=p=>p.students.map(i=>nm(i)&&nm(i)+(p.rooms?.[i]?' '+p.rooms[i]+'호':'')).filter(Boolean).join(', ');
-  const n=g.everyone?'전체 학생':new Set((g.parts||[g]).flatMap(p=>p.students).filter(i=>data[i])).size+'명';
-  return h('details',{},h('summary',{},n),g.parts?g.parts.map(p=>h('div',{},h('b',{},p.time+'  '),list(p))):list(g))};
- return h('div',{},h('div',{className:'row'},h('h3',{},md(d)),h('span',{className:'sp'}),(gs.length>0||ev.length>0)&&copy),
- id&&data[id]?.absent?.includes(d)&&h('div',{className:'ev e'},'불참으로 표시된 날입니다'),
- duty&&h('div',{className:'tl'},h('span',{},'당일 담당'),h('div',{className:'ev d'},h('b',{},duty))),
- ev.map(e=>h('div',{className:'tl'},h('span',{},'행사'),h('div',{className:'ev e'},h('b',{},'★ '+e.text)))),
- gs.map(g=>h('div',{className:'tl'},h('span',{},g.time||'시간 미정'),h('div',{className:'ev '+cat(g)},h('b',{},g.name),
-  h('div',{},h('small',{},isP(g)&&id?(roomOf(g,id)||'연습실 미배정'):[g.teacher&&g.teacher+' 선생님',g.room].filter(Boolean).join(', '))),!st&&!id&&detail(g)))),
- !ev.length&&!gs.length&&!duty&&h('div',{className:'card'},'이 날은 예정된 일정이 없습니다.'))}
-function filters(){if(me.role==='student')return null;
- const sel=(v,first,opts,set)=>h('select',{onchange:e=>{set(e.target.value);render()}},h('option',{value:''},first),opts.map(([k,l])=>h('option',{value:k,selected:k===v},l)));
- const ts=[...new Set(all('g').flatMap(g=>g.teacher.split(/[\/,]/).map(x=>x.trim())).filter(Boolean))].sort();
- return h('div',{className:'row'},sel(who,'전체 학생',studs().map(s=>[s.id,s.grade+' '+s.name]),v=>who=v),sel(tea,'전체 선생님',ts.map(t=>[t,t]),v=>tea=v))}
-const INFO={cal:'전체 일정과 날짜별 시간표',room:'시간대별 피아노 연습실',cls:'수업과 수강 학생',stu:'학생 정보와 시간표',evt:'행사와 당일 담당',note:'선생님 전달사항',set:'암호와 전달사항'};
+const roomsOf=(g,d)=>data['r'+d]?.m?.[g.id]||g.rooms||{};
+const roomOf=(g,id,d)=>[...new Set(g.parts.map(p=>roomsOf(p,d)[id]).filter(Boolean))].map(r=>r+'호').join(', ');
+const HOT=/설명회|음악회|마클|발표|연휴|녹음|Master|test/,lines=d=>(data['k'+d]?.text||'').split('\n').filter(Boolean),events_=d=>lines(d).filter(t=>HOT.test(t));
+const onDuty=d=>tea&&dutyOn(d).includes(tea),place=(g,d)=>isP(g)?(sid()?roomOf(g,sid(),d):''):g.room;
+function kakao(d){const id=sid();return [[`${+d.slice(5,7)}/${+d.slice(8)}(${day(d)})`,id?nm(id):tea?tea+' 선생님':'','캠프 시간표'].filter(Boolean).join(' '),
+ ...(onDuty(d)?['당일 담당']:[]),...events_(d).map(t=>'★ '+t),...merged(d).map(g=>[(g.time||'시간 미정')+' '+g.name,place(g,d)].filter(Boolean).join(' · '))].join('\n')}
+function timeline(d){const id=sid(),ev=events_(d),duty=onDuty(d),gs=merged(d),none=!ev.length&&!gs.length&&!duty;
+ const copy=btn('📋 카톡용 복사',async e=>{const b=e.target,t=kakao(d);try{await navigator.clipboard.writeText(t);b.textContent='복사됐어요 ✓'}catch(_){prompt('복사해서 사용하세요',t)}});
+ const row=(a,c,...x)=>h('div',{className:'tl'},h('span',{},a),h('div',{className:'ev '+c},x));
+ return h('div',{},h('div',{className:'row'},h('h3',{},md(d)),h('span',{className:'sp'}),!none&&copy),
+  id&&data[id]?.absent?.includes(d)&&h('div',{className:'ev e'},'결석 예정일입니다'),
+  duty&&row('담당','d',h('b',{},'당일 담당')),ev.map(t=>row('행사','e',h('b',{},'★ '+t))),
+  gs.map(g=>row(g.time||'시간 미정',cat(g),h('b',{},g.name),h('div',{},h('small',{},[!id&&g.teacher&&g.teacher+' 선생님',place(g,d)].filter(Boolean).join(', '))),
+   me.role!=='student'&&!id&&!g.everyone&&h('details',{},h('summary',{},'학생 보기'),[...new Set((g.parts||[g]).flatMap(p=>p.students))].map(nm).filter(Boolean).join(', ')))),
+  none&&h('small',{},'일정 없음'))}
+const today=()=>new Date().toLocaleDateString('sv-SE'),split=x=>(x||'').split(/[\/,]/).map(v=>v.trim()).filter(Boolean);
+const teachers=()=>[...new Set([...all('g').flatMap(g=>split(g.teacher)),...all('e').flatMap(e=>split(e.duty))])].sort();
+const use=p=>{who=p.startsWith('s:')?p.slice(2):'';tea=p.startsWith('t:')?p.slice(2):''};
+function person(v,set,stu){const o=(k,l)=>h('option',{value:k,selected:k===v},l);
+ return h('select',{onchange:e=>{set(e.target.value);e.target.blur();render()}},o('','이름을 선택하세요'),h('optgroup',{label:'선생님'},teachers().map(t=>o('t:'+t,t+' 선생님'))),stu&&h('optgroup',{label:'학생'},studs().map(x=>o('s:'+x.id,x.grade+' '+x.name))))}
+const campDays=m=>{const out=[];for(let d=CAMP[m-1][0];d<=CAMP[m-1][1];d=add(d,1))if(!'토일'.includes(day(d)))out.push(d);return out};
+const months=()=>[1,2].map(m=>btn(m+'월',()=>{month=m;date=CAMP[m-1][0];render()},m===month?'on':''));
+const dateBox=()=>h('input',{type:'date',value:date,onchange:e=>{if(e.target.value){date=e.target.value;month=date<'2027-02'?1:2;e.target.blur();render()}}});
+const INFO={cal:'캠프 공식 달력',att:'일별·월별 출석',evt:'날짜별 시간표',room:'피아노 연습실',cls:'수업 관리',stu:'학생 관리',note:'전달사항',set:'암호·전달사항'};
 const intro=()=>h('div',{className:'card intro'},h('small',{},'작곡 입시 전문 학원'),h('h2',{},'2027 엘뮤 작곡 캠프'),
  h('div',{className:'two'},[['1월 캠프','01.04(월) – 01.29(금)'],['2월 캠프','02.15(월) – 02.26(금)'],['요일','월 – 금 (주말 제외)'],['시간','오전 9:30 – 오후 4:00']].map(([k,v])=>h('div',{},h('small',{},k),h('b',{},v)))),
  h('small',{},'프로그램'),h('div',{},'그룹별 청음 집중 · 피아노 집중 훈련 · 음악 분석 및 연주 · 코랄 화성·낭만 화성 특강 · 사보·시벨리우스 특강 · 악기론·형식론 특강'),h('small',{},'일부 특강은 저녁이나 토요일에 진행되니 달력을 확인해 주세요.'));
-const home=()=>[h('div',{className:'tiles'},MENU[me.role].filter(k=>k!=='home').map(k=>h('button',{onclick:()=>go(k)},h('span',{},PAGES[k][0]),h('b',{},PAGES[k][1]),h('small',{},k==='cal'&&me.role==='student'?'내 시간표 보기':k==='room'&&me.role==='student'?'':INFO[k])))),
- h('div',{className:'row'},btn('❓ 앱 이용 방법',()=>{help=true;render()},'pri')),intro(),
- h('div',{className:'card'},h('div',{className:'row'},btn('‹ 전날',()=>{date=add(date,-1);render()}),h('input',{type:'date',value:date,onchange:e=>{if(e.target.value){date=e.target.value;render()}}}),btn('다음날 ›',()=>{date=add(date,1);render()})),filters(),timeline(date))];
-function guide(){const L={student:[['📅','달력','날짜를 누르면 내 시간표'],['📋','카톡용 복사','그날 시간표 복사']],
- teacher:[['📅','달력','날짜를 누르고 학생·선생님 선택'],['📋','카톡용 복사','선택한 시간표 복사'],['🎹','연습실','시간대별 배정 확인']],
- admin:[['✏️','수정','수업·학생·일정에서 ‘수정’ → 모두에게 반영'],['🎹','연습실','이름을 바꾸면 자리 교환'],['📋','카톡용 복사','학생을 고른 뒤 복사'],['⚙️','설정','암호 변경']]}[me.role];
+function home(){const st=me.role==='student';use(st?'':mine);
+ return [h('div',{className:'tiles'},MENU[me.role].slice(1).map(k=>h('button',{onclick:()=>go(k)},h('span',{},PAGES[k][0]),h('b',{},PAGES[k][1]),h('small',{},INFO[k])))),
+  h('div',{className:'card'},h('h3',{},'오늘의 내 시간표'),!st&&h('div',{className:'row'},person(mine,v=>{mine=v;try{localStorage.setItem('campMe',v)}catch(e){}},me.role==='admin')),
+   st||mine?timeline(today()):h('small',{},'본인 이름을 선택하면 다음부터 바로 보입니다.')),
+  h('div',{className:'row'},btn('❓ 앱 이용 방법',()=>{help=true;render()},'pri')),intro()]}
+function guide(){const L={student:[['🏠','홈','오늘 내 시간표'],['📌','일정','날짜별 시간표 · 카톡용 복사']],
+ teacher:[['🏠','홈','내 이름 선택 → 오늘 시간표'],['✅','출석부','출석·지각·결석 체크'],['📌','일정','학생·선생님별 시간표 복사']],
+ admin:[['📅','달력','날짜를 눌러 바로 수정'],['✅','출석부','일별 체크 · 월별 확인'],['🎹','연습실','그날만 또는 기본 배정 변경'],['✏️','수업·학생','‘수정’하면 모두에게 반영']]}[me.role];
  return h('div',{className:'modal'},h('div',{className:'card'},h('h3',{},'앱 이용 방법'),
   h('div',{className:'ev l'},h('b',{},'📲 홈 화면에 추가'),h('div',{},'아이폰(Safari): 공유 → 홈 화면에 추가'),h('div',{},'안드로이드(Chrome): ⋮ → 홈 화면에 추가')),
   L.map(([i,t,d])=>h('div',{className:'tip'},h('span',{},i),h('div',{},h('b',{},t),h('br'),h('small',{},d)))),
   h('p',{},btn('닫기',()=>{help=false;render()},'pri'))))}
+const chips=d=>lines(d).map(t=>h('span',{className:'chip '+(HOT.test(t)?'e':/특강|시창/.test(t)?'l':'a')},t.replace(/ 특강$/,'')));
 function calendar(){const first=`2027-0${month}-01`,start=add(first,-((WD.indexOf(day(first))+6)%7));
- const cells=[...Array(month===1?35:28)].map((_,i)=>add(start,i)).filter(d=>day(d)!=='일').map(d=>{
-  const gs=gsOn(d).filter(g=>!g.name.startsWith('개인 과제')),duty=me.role!=='student'&&dutyOn(d);
-  return h('button',{className:(d===date?'sel ':'')+(+d.slice(5,7)!==month?'off':''),onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),
-   events_(d).map(e=>h('span',{className:'chip e'},'★ '+e.text)),
-   gs.filter(g=>cat(g)==='l').map(g=>h('span',{className:'chip l'},g.name.replace(/ 특강$/,''))),
-   duty&&h('span',{className:'names'},[...new Set(duty.split(/\s*[,\/]\s*/).filter(Boolean))].map(n=>h('span',{className:'chip d'},n))),
-   gs.some(g=>cat(g)!=='l')&&h('span',{className:'chip a'},'청음·피아노'))});
- const undated=all('e').filter(e=>!e.date);
- return [h('div',{className:'row'},[1,2].map(m=>btn(`2027년 ${m}월`,()=>{month=m;date=CAMP[m-1][0];render()},m===month?'on':''))),filters(),
-  h('div',{className:'row'},h('span',{className:'chip l'},'특강'),h('span',{className:'chip e'},'★ 행사'),me.role!=='student'&&h('span',{className:'chip d'},'담당 선생님')),
-  h('div',{className:'cal'},[...'월화수목금토'].map(w=>h('div',{},w)),cells),timeline(date),
-  undated.length>0&&h('div',{className:'card'},h('h3',{},'날짜 미정 일정'),undated.map(e=>h('div',{},e.text)))]}
-function rooms(){const ps=pianos().filter(g=>on(g,date)||!g.dates),adm=me.role==='admin';
- const occ=(g,r)=>g.students.find(i=>g.rooms?.[i]===r&&data[i]);
- const set=(g,r,i)=>{const m={...g.rooms},o=occ(g,r),old=m[i];if(o)delete m[o];if(i){m[i]=r;if(o&&old)m[o]=old}save({...g,rooms:m})};
- const cell=(g,r)=>{const cur=occ(g,r)||'';return adm?h('select',{onchange:e=>set(g,r,e.target.value)},h('option',{value:''},'비움'),g.students.filter(i=>data[i]).map(i=>h('option',{value:i,selected:i===cur},nm(i)))):nm(cur)||'-'};
- const left=ps.map(g=>[g.time,g.students.filter(i=>data[i]&&!g.rooms?.[i]).map(nm)]).filter(x=>x[1].length);
- return [adm&&h('div',{className:'row'},btn('연습실 자동 배정',()=>{if(confirm('모든 시간대를 새로 배정할까요?'))autoRooms()},'pri'),h('small',{},'같은 학생은 가능한 한 같은 방을 씁니다. 이름을 바꾸면 서로 자리가 바뀝니다.')),
+ const cells=[...Array(month===1?35:28)].map((_,i)=>add(start,i)).filter(d=>day(d)!=='일').map(d=>h('button',{className:(d===date?'sel ':'')+(+d.slice(5,7)!==month?'off':''),onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),chips(d)));
+ const ta=h('textarea',{rows:5,value:lines(date).join('\n')}),duty=h('input',{value:dutyOn(date)}),undated=all('e').filter(e=>!e.date);
+ return [h('div',{className:'row'},months()),h('div',{className:'cal'},[...'월화수목금토'].map(w=>h('div',{},w)),cells),
+  h('div',{className:'card'},h('h3',{},md(date)),me.role==='admin'?[h('label',{},'달력 내용 (한 줄에 하나)',ta),h('label',{},'당일 담당 선생님 (달력에는 안 보임)',duty),
+   btn('저장',()=>{ta.blur();save({id:'k'+date,t:'k',date,text:ta.value.trim()},{...(data['e'+date]||{id:'e'+date,t:'e',date,text:''}),duty:duty.value.trim()})},'pri')]:lines(date).length?h('div',{className:'names'},chips(date)):h('small',{},'일정 없음')),
+  undated.length>0&&h('div',{className:'card'},h('h3',{},'날짜 미정'),undated.map(e=>h('div',{},e.text)))]}
+function schedule(){const st=me.role==='student';use(st?'':pick);
+ return [h('div',{className:'row'},!st&&person(pick,v=>pick=v,true),months()),st||pick?campDays(month).map(d=>h('div',{className:'card'},timeline(d))):h('div',{className:'card'},'학생 또는 선생님을 선택하세요.')]}
+async function mark(d,m){const a=data['a'+d]||(data['a'+d]={id:'a'+d,t:'a',date:d,m:{}});for(const k in m)m[k]?a.m[k]=m[k]:delete a.m[k];render();
+ try{await rpc('app_mark',{p_code:code,p_date:d,p_marks:m})}catch(e){alert('저장 실패: '+e.message)}rev=null;load()}
+function attend(){const list=studs().filter(x=>x.note!=='이전 출석부 명단'||all('g').some(g=>g.students.includes(x.id))),got=(d,i)=>data['a'+d]?.m?.[i];
+ const top=h('div',{className:'row'},btn('일별',()=>{monthly=false;render()},monthly?'':'on'),btn('월별',()=>{monthly=true;render()},monthly?'on':''),monthly?months():dateBox());
+ if(monthly){const ds=campDays(month),sym={출:'○',지:'△',결:'×'};return [top,h('small',{},'○ 출석 △ 지각 × 결석 예 결석 예정 (지각 4회 이상은 빨간색)'),h('div',{className:'card scroll'},h('table',{},
+  h('tr',{},h('th',{},'이름'),ds.map(d=>h('th',{},+d.slice(8))),h('th',{},'지각'),h('th',{},'결석')),
+  list.map(x=>{const v=ds.map(d=>got(d,x.id)),late=v.filter(k=>k==='지').length;return h('tr',{},h('th',{},x.name),ds.map((d,i)=>h('td',{},sym[v[i]]||(x.absent.includes(d)?'예':''))),h('td',{style:late>3?'color:#d93a28;font-weight:900':''},late),h('td',{},v.filter(k=>k==='결').length))})))]}
+ const d=date,n=k=>list.filter(x=>got(d,x.id)===k).length;
+ return [top,h('div',{className:'card'},h('h3',{},md(d)),h('small',{},`당일 담당 ${dutyOn(d)||'없음'} / 출석 ${n('출')} · 지각 ${n('지')} · 결석 ${n('결')}`),
+  h('div',{},btn('남은 학생 모두 출석',()=>mark(d,Object.fromEntries(list.filter(x=>!got(d,x.id)&&!x.absent.includes(d)).map(x=>[x.id,'출']))),'pri')),
+  list.map(x=>{const v=got(d,x.id),plan=x.absent.includes(d);return h('div',{className:'att'},h('div',{},h('b',{},x.name),' ',h('small',{},x.grade+(plan?' · 결석 예정':''))),
+   ['출','지','결'].map((k,i)=>btn(['출석','지각','결석'][i],()=>mark(d,{[x.id]:v===k?null:k}),k+(v===k?' on':'')+(plan&&!v&&k==='결'?' plan':''))))}))]}
+function rooms(){const ps=pianos(),adm=me.role==='admin',d=date,map=g=>onlyDay?roomsOf(g,d):g.rooms||{};
+ const occ=(g,r)=>g.students.find(i=>map(g)[i]===r&&data[i]);
+ const set=(g,r,i)=>{const m={...map(g)},o=occ(g,r),old=m[i];if(o)delete m[o];if(i){m[i]=r;if(o&&old)m[o]=old}save(onlyDay?{id:'r'+d,t:'r',date:d,m:{...data['r'+d]?.m,[g.id]:m}}:{...g,rooms:m})};
+ const out=i=>onlyDay&&(data[i]?.absent?.includes(d)||data['a'+d]?.m?.[i]==='결')?' (결석)':'';
+ const cell=(g,r)=>{const cur=occ(g,r)||'';return adm?h('select',{onchange:e=>{e.target.blur();set(g,r,e.target.value)}},h('option',{value:''},'비움'),g.students.filter(i=>data[i]).map(i=>h('option',{value:i,selected:i===cur},nm(i)+out(i)))):cur?nm(cur)+out(cur):'-'};
+ const left=ps.map(g=>[g.time,g.students.filter(i=>data[i]&&!map(g)[i]).map(nm)]).filter(x=>x[1].length);
+ return [h('div',{className:'row'},dateBox(),btn('이 날짜만',()=>{onlyDay=true;render()},onlyDay?'on':''),btn('기본 배정',()=>{onlyDay=false;render()},onlyDay?'':'on'),
+   adm&&onlyDay&&btn('이 날짜 변경 취소',()=>save({id:'r'+d,t:'r',date:d,m:{}})),adm&&!onlyDay&&btn('자동 배정',()=>{if(confirm('기본 배정을 새로 할까요?'))autoRooms()})),
   h('div',{className:'card scroll'},h('table',{},h('tr',{},h('th',{},'연습실'),ps.map(g=>h('th',{},g.time))),ROOMS.map(r=>h('tr',{},h('th',{},r+'호'),ps.map(g=>h('td',{},cell(g,r))))))),
   left.length>0&&h('div',{className:'card'},h('h3',{},'미배정'),left.map(([t,n])=>h('div',{},t+' : '+n.join(', '))))]}
 
@@ -145,22 +161,21 @@ function editor(){const o=edit,get={};let sure=false;
 function classes(){return [me.role==='admin'&&h('div',{className:'row'},newBtn('g')),all('g').sort((a,b)=>a.name.localeCompare(b.name,'ko')||tm(a).localeCompare(tm(b))).map(g=>h('div',{className:'card ev '+cat(g)},h('div',{className:'row'},h('h3',{},g.name),me.role==='admin'&&h('span',{className:'sp'},editBtn(g))),
  h('small',{},[g.months.join('·')+'월',g.dates||g.days,g.time||'시간 미정',g.teacher,g.room].filter(Boolean).join(' / ')),h('div',{},g.everyone?'전체 학생':g.students.map(nm).filter(Boolean).join(', '))))]}
 function students(){const adm=me.role==='admin';
- const rows=studs().map(s=>h('tr',{},h('td',{},s.grade),h('td',{},h('b',{},s.name)),h('td',{},s.level),h('td',{},s.note),adm&&h('td',{},s.code),h('td',{},btn('시간표',()=>{who=s.id;go('cal')}),adm&&editBtn(s))));
+ const rows=studs().map(s=>h('tr',{},h('td',{},s.grade),h('td',{},h('b',{},s.name)),h('td',{},s.level),h('td',{},s.note),adm&&h('td',{},s.code),h('td',{},btn('시간표',()=>{pick='s:'+s.id;go('evt')}),adm&&editBtn(s))));
  return [h('div',{className:'row'},h('input',{placeholder:'이름·학년 검색',oninput:e=>rows.forEach(r=>r.hidden=!r.textContent.includes(e.target.value))}),adm&&newBtn('s')),
   h('div',{className:'card scroll'},h('table',{},h('tr',{},['학년','이름','청음 레벨','참고',adm&&'암호',''].map(t=>t!==false&&h('th',{},t))),rows))]}
-const events=()=>[h('div',{className:'row'},newBtn('e')),h('div',{className:'card scroll'},h('table',{},all('e').sort((a,b)=>(a.date||'9').localeCompare(b.date||'9')).map(e=>h('tr',{},h('td',{},e.date?md(e.date):'날짜 미정'),h('td',{},h('b',{},e.text)),h('td',{},e.duty),h('td',{},editBtn(e))))))];
 function settings(){const c=data.cfg,a=h('input',{value:c.admin}),t=h('input',{value:c.teacher}),n=h('textarea',{value:c.notice,rows:10});
  return h('div',{className:'card'},h('label',{},'관리자 암호',a),h('label',{},'선생님 암호',t),h('label',{},'선생님 전달사항',n),btn('저장',()=>save({...c,id:'cfg',t:'c',admin:a.value.trim(),teacher:t.value.trim(),notice:n.value}),'pri'))}
 const notice=()=>h('div',{className:'card',style:'white-space:pre-wrap'},data.cfg?.notice||'전달사항이 없습니다.');
-const PAGES={home:['🏠','홈',home],cal:['📅','달력',calendar],room:['🎹','연습실',rooms],cls:['📚','수업',classes],stu:['👥','학생',students],evt:['📌','일정',events],note:['📢','전달',notice],set:['⚙️','설정',settings]};
-const MENU={admin:['home','cal','room','cls','stu','evt','set'],teacher:['home','cal','room','cls','stu','note'],student:['home','cal']};
-function login(){const i=h('input',{type:'password',placeholder:'전용 암호'}),enter=()=>{code=i.value.trim();rev=null;msg='';load(true)};i.onkeydown=e=>{if(e.key==='Enter')enter()};
- return h('div',{className:'card login'},h('h1',{},'🎼 엘뮤 작곡캠프'),h('small',{},'2027 겨울'),i,btn('로그인',enter,'pri'),h('p',{},msg))}
+const PAGES={home:['🏠','홈',home],cal:['📅','달력',calendar],att:['✅','출석부',attend],evt:['📌','일정',schedule],room:['🎹','연습실',rooms],cls:['📚','수업',classes],stu:['👥','학생',students],note:['📢','전달',notice],set:['⚙️','설정',settings]};
+const MENU={admin:['home','cal','att','evt','room','cls','stu','set'],teacher:['home','cal','att','evt','room','note'],student:['home','cal','evt']};
+function login(){const i=h('input',{type:'password',placeholder:'전용 암호'}),box=h('input',{type:'checkbox',checked:true}),enter=()=>{code=i.value.trim();remember=box.checked;rev=null;msg='';pick='';load(true)};i.onkeydown=e=>{if(e.key==='Enter')enter()};
+ return h('div',{className:'card login'},h('h1',{},'🎼 엘뮤 작곡캠프'),i,h('div',{className:'chk'},h('label',{},box,' 이 기기에서 암호 기억')),btn('로그인',enter,'pri'),h('p',{},msg))}
 function render(){if(!me)return $.replaceChildren(login());if(me.role==='student'&&!data[me.id])return logout();
  const [,label,page]=PAGES[tab];
  $.replaceChildren(h('div',{className:'app'},h('nav',{},h('b',{},'🎼 엘뮤 캠프'),MENU[me.role].map(k=>btn(PAGES[k][0]+' '+PAGES[k][1],()=>go(k),k===tab?'on':''))),
   h('main',{},h('div',{className:'row'},h('div',{},h('span',{className:'badge'},me.role==='admin'?'관리자용':me.role==='teacher'?'선생님용':'학생 '+data[me.id].name),h('h1',{},label)),h('span',{className:'sp'}),btn('↻ 새로고침',()=>{rev=null;load(true)}),btn('로그아웃',()=>logout())),msg&&h('p',{},msg),page())),...(edit?[editor()]:[]),...(help?[guide()]:[]))}
 const t=new Date().toLocaleDateString('sv-SE');date=CAMP.some(([a,b])=>t>=a&&t<=b)?t:t>CAMP[0][1]?CAMP[1][0]:CAMP[0][0];month=+date.slice(5,7);
-try{code=localStorage.getItem('camp')||''}catch(e){}
+try{code=localStorage.getItem('camp')||'';remember=!!code;mine=localStorage.getItem('campMe')||''}catch(e){}
 render();load(true);setInterval(()=>{if(!document.hidden)load()},10000);
 </script></body></html>
