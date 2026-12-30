@@ -119,13 +119,12 @@ function guide(){const L={student:[['🏠','홈','오늘 내 시간표'],['📌'
   L.map(([i,t,d])=>h('div',{className:'tip'},h('span',{},i),h('div',{},h('b',{},t),h('br'),h('small',{},d)))),
   h('p',{},btn('닫기',()=>{help=false;render()},'pri'))))}
 const chips=d=>lines(d).map(t=>h('span',{className:'chip '+(HOT.test(t)?'e':/특강|시창/.test(t)?'l':'a')},t.replace(/ 특강$/,'')));
-function calendar(){const first=`2027-0${month}-01`,start=add(first,-((WD.indexOf(day(first))+6)%7));
- const cells=[...Array(month===1?35:28)].map((_,i)=>add(start,i)).filter(d=>day(d)!=='일').map(d=>h('button',{className:(d===date?'sel ':'')+(+d.slice(5,7)!==month?'off':''),onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),chips(d),duties(d)));
- const ta=h('textarea',{rows:5,value:lines(date).join('\n')}),duty=h('input',{value:dutyParts(date)[0].join(', ')}),pn=h('input',{value:dutyParts(date)[1].join(', ')}),undated=all('e').filter(e=>!e.date);
+function calendar(){const[a,z]=CAMP[month-1],days=[];for(let d=a;d<=z;d=add(d,1))if(day(d)!=='일')days.push(d);
+ const cells=days.map(d=>h('button',{className:d===date?'sel':'',onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),chips(d),duties(d)));
+ const ta=h('textarea',{rows:5,value:lines(date).join('\n')}),duty=h('input',{value:dutyParts(date)[0].join(', ')}),pn=h('input',{value:dutyParts(date)[1].join(', ')});
  return [h('div',{className:'row'},months()),h('div',{className:'cal'},[...'월화수목금토'].map(w=>h('div',{},w)),cells),
   h('div',{className:'card'},h('h3',{},md(date)),me.role==='admin'?[h('label',{},'달력 내용 (한 줄에 하나)',ta),h('label',{},'담당 선생님',duty),h('label',{},'피아노 담당 선생님',pn),
-   btn('저장',()=>{ta.blur();save({id:'k'+date,t:'k',date,text:ta.value.trim()},{...(data['e'+date]||{id:'e'+date,t:'e',date,text:''}),duty:duty.value.trim()||pn.value.trim()?duty.value.trim()+' / '+pn.value.trim():''})},'pri')]:[lines(date).length?h('div',{className:'names'},chips(date)):h('small',{},'일정 없음'),duties(date)]),
-  undated.length>0&&h('div',{className:'card'},h('h3',{},'날짜 미정'),undated.map(e=>h('div',{},e.text)))]}
+   btn('저장',()=>{ta.blur();save({id:'k'+date,t:'k',date,text:ta.value.trim()},{...(data['e'+date]||{id:'e'+date,t:'e',date,text:''}),duty:duty.value.trim()||pn.value.trim()?duty.value.trim()+' / '+pn.value.trim():''})},'pri')]:[lines(date).length?h('div',{className:'names'},chips(date)):h('small',{},'일정 없음'),duties(date)])]}
 function schedule(){const st=me.role==='student';use(st?'':pick);
  return [h('div',{className:'row'},!st&&person(pick,v=>pick=v,true),months()),st||pick?campDays(month).map(d=>h('div',{className:'card'},timeline(d))):h('div',{className:'card'},'학생 또는 선생님을 선택하세요.')]}
 async function mark(d,m){const a=data['a'+d]||(data['a'+d]={id:'a'+d,t:'a',date:d,m:{}});for(const k in m)m[k]?a.m[k]=m[k]:delete a.m[k];render();
