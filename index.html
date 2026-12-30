@@ -1,4 +1,4 @@
-<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>엘뮤 작곡캠프</title>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><title>엘뮤 작곡캠프</title>
 <link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon.png"><link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light;--ink:#1e2a4a;--sub:#6b7692;--line:#e5e9f4;--bg:#f5f7fd;--ac:#4c5fe0;--soft:#eef0fd}
@@ -27,6 +27,12 @@ main{padding:14px 12px 90px}.cal>*{padding:3px}.cal>button{min-height:70px}.chip
 .badge{display:inline-block;background:var(--soft);color:var(--ac);border-radius:20px;padding:2px 12px;font-size:12px;font-weight:700}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:14px}.tiles>button{padding:20px 14px;border-radius:18px;text-align:left}.tiles span{display:block;font-size:34px}.tiles b{display:block;font-size:17px}
 .intro{background:#1f3a5f;color:#fff}.intro small{color:#bccbe0}.intro h2{margin:2px 0 10px;font-size:24px;font-weight:900}.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-bottom:10px}.two b{display:block;font-size:15px}
+html{-webkit-text-size-adjust:100%}html,body{overflow-x:clip}input,select,textarea{font-size:16px}
+.cal{grid-template-columns:repeat(5,minmax(0,1fr)) minmax(0,.65fr)}.cal>button{min-width:0;padding:4px;gap:4px}
+.chip{border:0;border-radius:6px;padding:3px 5px;font-size:12px;line-height:1.35;white-space:normal;word-break:keep-all;overflow-wrap:anywhere;overflow:visible}
+.chip.l{background:#7447c8;color:#fff;font-weight:700}.chip.e{background:#d93a28}.chip.d{background:#ffedb8;color:#513700;font-weight:500}.chip.a{background:#f0f2f8;color:#66708c}
+.names{display:flex;flex-wrap:wrap;gap:2px}.tip{display:flex;gap:12px;padding:10px 2px;border-bottom:1px solid var(--line)}.tip>span{font-size:24px}
+@media(max-width:700px){main{padding:12px 8px 90px}.cal>button{padding:2px;min-height:80px}.chip{font-size:10px;padding:2px}}
 </style></head><body><div id="app"></div><script src="config.js"></script><script>
 let data={},rev=null,code='',me=null,tab='home',date='',month=1,who='',tea='',edit=null,msg='',tried=false,help=false;
 const $=document.getElementById('app'),WD='일월화수목금토',ROOMS='502 503 504 505 506 507 514 515 516 517 518'.split(' '),GR=['고3','고2','고1','중3','중2','중1','초6'];
@@ -61,13 +67,27 @@ async function save(...list){try{for(const o of list)await send(o);msg='저장�
 const autoRooms=()=>{let prev={};save(...pianos().map(g=>{const rooms=fill({...g,rooms:{}},prev);prev=rooms;return{...g,rooms}}))};
 
 const dutyOn=d=>all('e').filter(e=>e.date===d&&e.duty).map(e=>e.duty).join(', ');
-function timeline(d){const st=me.role==='student',id=sid(),ev=all('e').filter(e=>e.date===d&&e.text),duty=!st&&dutyOn(d),gs=gsOn(d);
- return h('div',{},h('h3',{},md(d)),id&&data[id]?.absent?.includes(d)&&h('div',{className:'ev e'},'불참으로 표시된 날입니다'),
+function merged(d){const out=[];let last;
+ for(const g of gsOn(d)){if(!isP(g)){out.push(g);continue}const[a,b]=(g.time||'').split('-');
+  if(last&&a&&last.b>=a){if(b>last.b)last.b=b;last.parts.push(g)}else{last={name:'피아노 연습',a,b,parts:[g],teacher:g.teacher};out.push(last)}
+  last.time=last.b?last.a+'-'+last.b:g.time}
+ return out.sort((x,y)=>tm(x).localeCompare(tm(y)))}
+const roomOf=(g,id)=>[...new Set(g.parts.map(p=>p.rooms?.[id]).filter(Boolean))].map(r=>r+'호').join(', ');
+const events_=d=>all('e').filter(e=>e.date===d&&e.text);
+function kakao(d){const id=sid(),who_=id?nm(id):tea?tea+' 선생님':'',duty=me.role!=='student'&&!id&&dutyOn(d);
+ return [[`${+d.slice(5,7)}/${+d.slice(8)}(${day(d)})`,who_,'캠프 시간표'].filter(Boolean).join(' '),...events_(d).map(e=>'★ '+e.text),...(duty?['당일 담당: '+duty]:[]),
+ ...merged(d).map(g=>[(g.time||'시간 미정')+' '+g.name,isP(g)?(id?roomOf(g,id):''):g.room].filter(Boolean).join(' · '))].join('\n')}
+function timeline(d){const st=me.role==='student',id=sid(),ev=events_(d),duty=!st&&dutyOn(d),gs=merged(d);
+ const copy=btn('📋 카톡용 복사',async e=>{const b=e.target,t=kakao(d);try{await navigator.clipboard.writeText(t);b.textContent='복사됐어요 ✓'}catch(_){prompt('복사해서 사용하세요',t)}},'pri');
+ const detail=g=>{const list=p=>p.students.map(i=>nm(i)&&nm(i)+(p.rooms?.[i]?' '+p.rooms[i]+'호':'')).filter(Boolean).join(', ');
+  const n=g.everyone?'전체 학생':new Set((g.parts||[g]).flatMap(p=>p.students).filter(i=>data[i])).size+'명';
+  return h('details',{},h('summary',{},n),g.parts?g.parts.map(p=>h('div',{},h('b',{},p.time+'  '),list(p))):list(g))};
+ return h('div',{},h('div',{className:'row'},h('h3',{},md(d)),h('span',{className:'sp'}),(gs.length>0||ev.length>0)&&copy),
+ id&&data[id]?.absent?.includes(d)&&h('div',{className:'ev e'},'불참으로 표시된 날입니다'),
  duty&&h('div',{className:'tl'},h('span',{},'당일 담당'),h('div',{className:'ev d'},h('b',{},duty))),
  ev.map(e=>h('div',{className:'tl'},h('span',{},'행사'),h('div',{className:'ev e'},h('b',{},'★ '+e.text)))),
  gs.map(g=>h('div',{className:'tl'},h('span',{},g.time||'시간 미정'),h('div',{className:'ev '+cat(g)},h('b',{},g.name),
-  h('div',{},h('small',{},isP(g)&&id?(g.rooms?.[id]?g.rooms[id]+'호 연습실':'연습실 미배정'):[g.teacher&&g.teacher+' 선생님',g.room].filter(Boolean).join(', '))),
-  !st&&!id&&h('details',{},h('summary',{},g.everyone?'전체 학생':g.students.filter(i=>data[i]).length+'명'),g.students.map(i=>nm(i)+(isP(g)&&g.rooms?.[i]?' '+g.rooms[i]+'호':'')).filter(Boolean).join(', '))))),
+  h('div',{},h('small',{},isP(g)&&id?(roomOf(g,id)||'연습실 미배정'):[g.teacher&&g.teacher+' 선생님',g.room].filter(Boolean).join(', '))),!st&&!id&&detail(g)))),
  !ev.length&&!gs.length&&!duty&&h('div',{className:'card'},'이 날은 예정된 일정이 없습니다.'))}
 function filters(){if(me.role==='student')return null;
  const sel=(v,first,opts,set)=>h('select',{onchange:e=>{set(e.target.value);render()}},h('option',{value:''},first),opts.map(([k,l])=>h('option',{value:k,selected:k===v},l)));
@@ -80,17 +100,25 @@ const intro=()=>h('div',{className:'card intro'},h('small',{},'작곡 입시 전
 const home=()=>[h('div',{className:'tiles'},MENU[me.role].filter(k=>k!=='home').map(k=>h('button',{onclick:()=>go(k)},h('span',{},PAGES[k][0]),h('b',{},PAGES[k][1]),h('small',{},k==='cal'&&me.role==='student'?'내 시간표 보기':k==='room'&&me.role==='student'?'':INFO[k])))),
  h('div',{className:'row'},btn('❓ 앱 이용 방법',()=>{help=true;render()},'pri')),intro(),
  h('div',{className:'card'},h('div',{className:'row'},btn('‹ 전날',()=>{date=add(date,-1);render()}),h('input',{type:'date',value:date,onchange:e=>{if(e.target.value){date=e.target.value;render()}}}),btn('다음날 ›',()=>{date=add(date,1);render()})),filters(),timeline(date))];
-function guide(){const r=me.role,L=['아래(PC는 왼쪽) 메뉴나 홈의 큰 버튼으로 화면을 이동합니다.','달력에서 날짜를 누르면 그날 시간표가 아래에 나옵니다.','내용은 자동으로 갱신되며, ↻ 새로고침을 누르면 바로 확인합니다.','휴대폰은 브라우저 메뉴의 ‘홈 화면에 추가’로 앱처럼 설치합니다.'];
- if(r==='student')L.push('본인 시간표와 연습실 번호만 보입니다. 암호는 다른 사람에게 알려주지 마세요.');
- else L.push('달력과 홈에서 학생·선생님을 골라 볼 수 있습니다.','노란색은 당일 담당, 빨간색은 행사입니다.');
- if(r==='admin')L.push('수업·학생·일정 메뉴의 ‘수정’으로 내용을 바꾸면 모두에게 반영됩니다.','행사는 일정의 ‘일정 내용’, 담당은 ‘당일 담당 선생님’에 적습니다.','연습실 메뉴에서 자리를 바꾸고, 설정에서 암호를 변경합니다.');
- return h('div',{className:'modal'},h('div',{className:'card'},h('h3',{},'앱 이용 방법'),h('ul',{},L.map(t=>h('li',{},t))),btn('닫기',()=>{help=false;render()},'pri')))}
-function calendar(){const first=`2027-0${month}-01`,start=add(first,-WD.indexOf(day(first)));
- const cells=[...Array(month===1?42:35)].map((_,i)=>{const d=add(start,i),gs=gsOn(d),items=[...all('e').filter(e=>e.date===d&&e.text).map(e=>['e',e.text]),...gs.filter(g=>cat(g)==='l').map(g=>['l',g.name])];
-  if(gs.some(g=>cat(g)!=='l'))items.push(['a','청음·피아노']);
-  return h('button',{className:(d===date?'sel ':'')+(+d.slice(5,7)!==month?'off':''),onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),me.role!=='student'&&dutyOn(d)&&h('span',{className:'chip d'},'담당 '+dutyOn(d)),items.slice(0,3).map(([c,t])=>h('span',{className:'chip '+c},t)),items.length>3&&h('small',{},'+'+(items.length-3)))});
+function guide(){const L={student:[['📅','달력','날짜를 누르면 내 시간표'],['📋','카톡용 복사','그날 시간표 복사']],
+ teacher:[['📅','달력','날짜를 누르고 학생·선생님 선택'],['📋','카톡용 복사','선택한 시간표 복사'],['🎹','연습실','시간대별 배정 확인']],
+ admin:[['✏️','수정','수업·학생·일정에서 ‘수정’ → 모두에게 반영'],['🎹','연습실','이름을 바꾸면 자리 교환'],['📋','카톡용 복사','학생을 고른 뒤 복사'],['⚙️','설정','암호 변경']]}[me.role];
+ return h('div',{className:'modal'},h('div',{className:'card'},h('h3',{},'앱 이용 방법'),
+  h('div',{className:'ev l'},h('b',{},'📲 홈 화면에 추가'),h('div',{},'아이폰(Safari): 공유 → 홈 화면에 추가'),h('div',{},'안드로이드(Chrome): ⋮ → 홈 화면에 추가')),
+  L.map(([i,t,d])=>h('div',{className:'tip'},h('span',{},i),h('div',{},h('b',{},t),h('br'),h('small',{},d)))),
+  h('p',{},btn('닫기',()=>{help=false;render()},'pri'))))}
+function calendar(){const first=`2027-0${month}-01`,start=add(first,-((WD.indexOf(day(first))+6)%7));
+ const cells=[...Array(month===1?35:28)].map((_,i)=>add(start,i)).filter(d=>day(d)!=='일').map(d=>{
+  const gs=gsOn(d).filter(g=>!g.name.startsWith('개인 과제')),duty=me.role!=='student'&&dutyOn(d);
+  return h('button',{className:(d===date?'sel ':'')+(+d.slice(5,7)!==month?'off':''),onclick:()=>{date=d;render()}},h('b',{},+d.slice(8)),
+   events_(d).map(e=>h('span',{className:'chip e'},'★ '+e.text)),
+   gs.filter(g=>cat(g)==='l').map(g=>h('span',{className:'chip l'},g.name.replace(/ 특강$/,''))),
+   duty&&h('span',{className:'names'},[...new Set(duty.split(/\s*[,\/]\s*/).filter(Boolean))].map(n=>h('span',{className:'chip d'},n))),
+   gs.some(g=>cat(g)!=='l')&&h('span',{className:'chip a'},'청음·피아노'))});
  const undated=all('e').filter(e=>!e.date);
- return [h('div',{className:'row'},[1,2].map(m=>btn(`2027년 ${m}월`,()=>{month=m;date=CAMP[m-1][0];render()},m===month?'on':''))),filters(),h('div',{className:'cal'},[...WD].map(w=>h('div',{},w)),cells),timeline(date),
+ return [h('div',{className:'row'},[1,2].map(m=>btn(`2027년 ${m}월`,()=>{month=m;date=CAMP[m-1][0];render()},m===month?'on':''))),filters(),
+  h('div',{className:'row'},h('span',{className:'chip l'},'특강'),h('span',{className:'chip e'},'★ 행사'),me.role!=='student'&&h('span',{className:'chip d'},'담당 선생님')),
+  h('div',{className:'cal'},[...'월화수목금토'].map(w=>h('div',{},w)),cells),timeline(date),
   undated.length>0&&h('div',{className:'card'},h('h3',{},'날짜 미정 일정'),undated.map(e=>h('div',{},e.text)))]}
 function rooms(){const ps=pianos().filter(g=>on(g,date)||!g.dates),adm=me.role==='admin';
  const occ=(g,r)=>g.students.find(i=>g.rooms?.[i]===r&&data[i]);
